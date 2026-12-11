@@ -22,6 +22,14 @@ class Anomaly:
     recommendation: str
 
 
+def md_escape(value: str) -> str:
+    """Escape CSV-sourced text so it renders literally in Markdown."""
+    value = value.replace("\\", "\\\\").replace("\r", " ").replace("\n", " ")
+    for char in "|[]<>&`":
+        value = value.replace(char, "\\" + char)
+    return value
+
+
 def make_anomaly(source_ip: str, destination_ip: str, destination_port: int, severity: str, kind: str, reason: str) -> Anomaly:
     recommendations = {
         "baseline.new_source": "Confirm whether this source is expected, then add to baseline or investigate the host.",
@@ -140,7 +148,7 @@ def build_report(normal: list[TrafficEvent], observed: list[TrafficEvent], anoma
     ]
     for row in source_risk:
         types = ", ".join(row["anomaly_types"]) if row["anomaly_types"] else "none"
-        lines.append(f"- `{row['source_ip']}`: {row['max_severity']}, anomalies={row['anomalies']}, types={types}")
+        lines.append(f"- {md_escape(row['source_ip'])}: {row['max_severity']}, anomalies={row['anomalies']}, types={types}")
     lines.extend(
         [
             "",
@@ -153,7 +161,7 @@ def build_report(normal: list[TrafficEvent], observed: list[TrafficEvent], anoma
     for anomaly in anomalies:
         lines.extend(
             [
-                f"### {anomaly.source_ip} -> {anomaly.destination_ip}:{anomaly.destination_port}",
+                f"### {md_escape(anomaly.source_ip)} -> {md_escape(anomaly.destination_ip)}:{anomaly.destination_port}",
                 "",
                 f"- Severity: `{anomaly.severity}`",
                 f"- Type: `{anomaly.kind}`",
@@ -178,13 +186,13 @@ def build_triage_report(summary: dict, source_risk: list[dict], anomalies: list[
     ]
     for row in source_risk:
         lines.append(
-            f"- `{row['source_ip']}`: {row['max_severity']}, events={row['events']}, anomalies={row['anomalies']}"
+            f"- {md_escape(row['source_ip'])}: {row['max_severity']}, events={row['events']}, anomalies={row['anomalies']}"
         )
     lines.extend(["", "## Analyst Queue", ""])
     if not anomalies:
         lines.append("- No immediate analyst queue was generated.")
     for anomaly in anomalies[:8]:
-        lines.append(f"- `{anomaly.severity}` {anomaly.kind}: {anomaly.source_ip} -> {anomaly.destination_ip}:{anomaly.destination_port}")
+        lines.append(f"- `{anomaly.severity}` {anomaly.kind}: {md_escape(anomaly.source_ip)} -> {md_escape(anomaly.destination_ip)}:{anomaly.destination_port}")
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -204,7 +212,8 @@ def main() -> None:
     anomalies = detect_anomalies(observed, build_baseline(normal))
     summary = build_summary(normal, observed, anomalies)
     source_risk = build_source_risk(observed, anomalies)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
+    for out_path in (args.out, args.json_out, args.summary_out, args.source_risk_out, args.triage_out):
+        out_path.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(build_report(normal, observed, anomalies), encoding="utf-8")
     args.json_out.write_text(json.dumps([asdict(item) for item in anomalies], indent=2) + "\n", encoding="utf-8")
     args.summary_out.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

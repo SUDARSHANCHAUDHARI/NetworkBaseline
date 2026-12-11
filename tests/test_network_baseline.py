@@ -1,7 +1,7 @@
 from pathlib import Path
 import unittest
 
-from src.anomaly_detector import build_report, build_source_risk, build_summary, build_triage_report, detect_anomalies
+from src.anomaly_detector import build_report, build_source_risk, build_summary, build_triage_report, detect_anomalies, md_escape, make_anomaly
 from src.baseline_builder import build_baseline
 from src.traffic_summary import parse_traffic, summarize
 
@@ -37,6 +37,18 @@ class NetworkBaselineTests(unittest.TestCase):
         self.assertEqual(5, summary["observed_events"])
         self.assertTrue(any(row["source_ip"] == "198.51.100.80" and row["max_severity"] == "high" for row in source_risk))
         self.assertIn("Network Baseline Triage", triage)
+
+    def test_report_escapes_csv_values(self) -> None:
+        self.assertEqual("a\\|b\\[c\\]\\<d\\>\\&e\\`f\\\\g h", md_escape("a|b[c]<d>&e`f\\g\nh"))
+        hostile = "[x](http://evil)<img src=x>\n# owned"
+        anomaly = make_anomaly(hostile, hostile, 80, "medium", "baseline.new_source", "new source IP not seen in baseline")
+        report = build_report([], [], [anomaly])
+        triage = build_triage_report(build_summary([], [], [anomaly]), build_source_risk([], [anomaly]), [anomaly])
+        for text in (report, triage):
+            self.assertNotIn("[x](", text)
+            self.assertIn("\\<img", text)
+            self.assertNotIn("<img", text.replace("\\<img", ""))
+            self.assertNotIn("\n# owned", text)
 
 
 if __name__ == "__main__":
