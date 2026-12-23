@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "networkbaseline"
-version = "1.0.0"
+version = "1.0.2"
 description = "Lab tool that builds a normal traffic baseline and flags unusual sources, ports, and volume"
 readme = "README.md"
 license = { file = "LICENSE" }
